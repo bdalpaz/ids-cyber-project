@@ -6,456 +6,467 @@
     <title>S.I.M. - Monitoramento Forense</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 
     <style>
         :root {
-            --bg-base: #0f172a;
-            --bg-panel: #1e293b;
-            --border-color: #334155;
-            --text-main: #cbd5e1;
-            --text-muted: #94a3b8;
-            --accent-blue: #38bdf8;
-            --accent-green: #22c55e;
-            --accent-red: #ef4444;
-            --accent-orange: #f97316;
-            --accent-yellow: #eab308;
+            --term-bg:       #0a0e0a;   /* preto esverdeado de tubo CRT */
+            --term-panel:    #0d130d;
+            --term-panel-2:  #111911;
+            --term-line:     #1c2a1c;   /* hairlines */
+            --term-line-hot: #2c4a2c;
+            --phosphor:      #4ade80;   /* verde fosforo principal */
+            --phosphor-dim:  #2f6b43;
+            --phosphor-faint:#1d3a28;
+            --text-main:     #b8d4c0;   /* texto base esverdeado */
+            --text-muted:    #5f7a66;
+            --text-faint:    #3d5044;
+            --amber:         #f0b429;   /* alerta medio */
+            --amber-dim:     #6b5418;
+            --danger:        #ff5b5b;   /* critico */
+            --danger-dim:    #5a2222;
+            --high:          #ff924d;   /* alto */
+            --high-dim:      #5a3520;
+            --scan:          rgba(74, 222, 128, 0.025);
         }
 
         * { box-sizing: border-box; }
 
+        html, body { background-color: var(--term-bg); }
+
         body {
-            background-color: var(--bg-base);
             color: var(--text-main);
-            font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            font-size: 0.9rem;
+            font-family: 'JetBrains Mono', 'SF Mono', 'Consolas', 'Menlo', monospace;
+            font-size: 0.82rem;
+            line-height: 1.5;
             margin: 0;
+            letter-spacing: 0.2px;
+            /* Scanlines sutis de CRT */
+            background-image: repeating-linear-gradient(
+                0deg, var(--scan) 0px, var(--scan) 1px,
+                transparent 1px, transparent 3px
+            );
         }
 
+        ::selection { background: var(--phosphor-dim); color: #fff; }
+
+        /* Scrollbar estilo terminal */
+        ::-webkit-scrollbar { width: 10px; height: 10px; }
+        ::-webkit-scrollbar-track { background: var(--term-bg); }
+        ::-webkit-scrollbar-thumb { background: var(--term-line-hot); border-radius: 0; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--phosphor-dim); }
+
+        /* ---------- Topbar: linha de prompt do sistema ---------- */
         .topbar {
-            background-color: var(--bg-panel);
-            border-bottom: 1px solid var(--border-color);
-            padding: 0.75rem 1.5rem;
+            background-color: var(--term-panel);
+            border-bottom: 1px solid var(--term-line-hot);
+            padding: 0.6rem 1.25rem;
             display: flex;
             justify-content: space-between;
             align-items: center;
         }
         .brand {
-            font-weight: 600;
-            color: #f8fafc;
-            letter-spacing: 0.5px;
-            font-size: 1rem;
+            font-weight: 700;
+            color: var(--text-main);
+            letter-spacing: 1px;
+            font-size: 0.9rem;
+            text-transform: uppercase;
         }
         .brand-prefix {
-            color: var(--accent-blue);
-            margin-right: 5px;
+            color: var(--phosphor);
+            margin-right: 8px;
+        }
+        .brand-prefix::before {
+            content: "> ";
+            color: var(--phosphor-dim);
         }
         .topbar-right {
             display: flex;
             align-items: center;
-            gap: 16px;
+            gap: 14px;
         }
         .status-container {
             display: flex;
             align-items: center;
             gap: 8px;
-            font-size: 0.8rem;
-            font-weight: 500;
-            color: var(--text-muted);
-            background: rgba(34, 197, 94, 0.1);
-            padding: 4px 12px;
-            border-radius: 12px;
-            border: 1px solid rgba(34, 197, 94, 0.2);
+            font-size: 0.7rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            color: var(--phosphor);
+            background: transparent;
+            padding: 4px 10px;
+            border-radius: 0;
+            border: 1px solid var(--phosphor-faint);
         }
         .pulse-dot {
-            width: 8px;
-            height: 8px;
+            width: 7px;
+            height: 7px;
             border-radius: 50%;
-            background-color: #22c55e;
-            box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
-            animation: pulse 2s infinite;
+            background-color: var(--phosphor);
+            box-shadow: 0 0 6px var(--phosphor);
+            animation: pulse 1.6s infinite;
         }
         @keyframes pulse {
-            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
-            70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); }
-            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+            0%, 100% { opacity: 0.35; }
+            50% { opacity: 1; }
         }
         .clock {
-            font-family: 'Consolas', 'Menlo', monospace;
-            font-size: 0.8rem;
+            font-size: 0.72rem;
             color: var(--text-muted);
         }
+        .clock::before { content: "["; color: var(--text-faint); }
+        .clock::after  { content: "]"; color: var(--text-faint); }
 
+        /* ---------- Cards de estatistica ---------- */
         .stats-row {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-            gap: 16px;
-            margin-bottom: 20px;
+            gap: 1px;
+            margin-bottom: 18px;
+            background: var(--term-line);
+            border: 1px solid var(--term-line);
         }
         .stat-card {
-            background-color: var(--bg-panel);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            padding: 1rem 1.25rem;
+            background-color: var(--term-panel);
+            padding: 0.9rem 1.1rem;
             position: relative;
             overflow: hidden;
-            transition: border-color 0.2s;
-        }
-        .stat-card:hover {
-            border-color: var(--accent-blue);
         }
         .stat-card .stat-label {
-            font-size: 0.7rem;
+            font-size: 0.65rem;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
+            letter-spacing: 1px;
             color: var(--text-muted);
-            font-weight: 500;
-            margin-bottom: 4px;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+        .stat-card .stat-label::before {
+            content: "// ";
+            color: var(--text-faint);
         }
         .stat-card .stat-value {
-            font-size: 1.75rem;
+            font-size: 1.9rem;
             font-weight: 700;
-            color: #f8fafc;
-            line-height: 1.2;
+            color: var(--text-main);
+            line-height: 1;
         }
-        .stat-card .stat-icon {
-            position: absolute;
-            right: 16px;
-            top: 50%;
-            transform: translateY(-50%);
-            font-size: 2rem;
-            opacity: 0.1;
-        }
-        .stat-card.stat-total { border-left: 3px solid var(--accent-blue); }
-        .stat-card.stat-critica { border-left: 3px solid var(--accent-red); }
-        .stat-card.stat-critica .stat-value { color: #f87171; }
-        .stat-card.stat-alta { border-left: 3px solid var(--accent-orange); }
-        .stat-card.stat-alta .stat-value { color: #fb923c; }
-        .stat-card.stat-media { border-left: 3px solid var(--accent-yellow); }
-        .stat-card.stat-media .stat-value { color: #facc15; }
-        .stat-card.stat-ips { border-left: 3px solid #a78bfa; }
-        .stat-card.stat-ips .stat-value { color: #a78bfa; }
+        .stat-card .stat-icon { display: none; }
+        .stat-card.stat-total .stat-value   { color: var(--phosphor); text-shadow: 0 0 8px var(--phosphor-faint); }
+        .stat-card.stat-critica .stat-value { color: var(--danger); }
+        .stat-card.stat-alta .stat-value    { color: var(--high); }
+        .stat-card.stat-media .stat-value   { color: var(--amber); }
+        .stat-card.stat-ips .stat-value     { color: var(--text-main); }
 
+        /* ---------- Paineis ---------- */
         .panel {
-            background-color: var(--bg-panel);
-            border: 1px solid var(--border-color);
-            border-radius: 6px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+            background-color: var(--term-panel);
+            border: 1px solid var(--term-line-hot);
+            border-radius: 0;
             height: 100%;
         }
         .panel-header {
-            padding: 0.85rem 1.25rem;
-            border-bottom: 1px solid var(--border-color);
+            padding: 0.7rem 1rem;
+            border-bottom: 1px solid var(--term-line-hot);
             font-weight: 600;
-            color: #f8fafc;
+            color: var(--phosphor);
+            font-size: 0.78rem;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
             display: flex;
-            justify-content: space-between;
+            justify-content: flex-start;
             align-items: center;
             flex-wrap: wrap;
-            gap: 8px;
+            gap: 12px;
+            background: var(--term-panel-2);
         }
-        .panel-body {
-            padding: 1.25rem;
+        .panel-header::before {
+            content: "$";
+            color: var(--phosphor-dim);
+            margin-right: 0;
+            font-weight: 700;
         }
+        /* Toolbar (filtros/busca) empurrada para a direita */
+        .panel-header .btn-toolbar { margin-left: auto; }
+        .panel-header > span:first-of-type { letter-spacing: 0.8px; }
+        .panel-body { padding: 1.1rem; }
 
+        /* ---------- Formularios ---------- */
         .form-label {
-            font-size: 0.8rem;
+            font-size: 0.7rem;
             color: var(--text-muted);
-            margin-bottom: 0.25rem;
-            font-weight: 500;
+            margin-bottom: 0.35rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
         }
+        .form-label::before { content: "› "; color: var(--phosphor-dim); }
         .form-select, .form-control {
-            background-color: var(--bg-base);
-            border: 1px solid var(--border-color);
+            background-color: var(--term-bg);
+            border: 1px solid var(--term-line-hot);
             color: var(--text-main);
-            font-size: 0.85rem;
-            border-radius: 4px;
+            font-size: 0.8rem;
+            border-radius: 0;
+            font-family: inherit;
         }
         .form-select:focus, .form-control:focus {
-            background-color: var(--bg-base);
-            border-color: var(--accent-blue);
-            color: white;
-            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+            background-color: var(--term-bg);
+            border-color: var(--phosphor-dim);
+            color: #fff;
+            box-shadow: 0 0 0 1px var(--phosphor-dim);
         }
-        .form-select option {
-            background-color: var(--bg-base);
-            color: var(--text-main);
-        }
+        .form-select option { background-color: var(--term-bg); color: var(--text-main); }
 
+        /* ---------- Botoes ---------- */
         .btn-action {
-            background-color: #3b82f6;
-            color: white;
-            border: none;
-            font-size: 0.85rem;
-            font-weight: 500;
-            padding: 0.4rem 1rem;
-            border-radius: 4px;
-            transition: all 0.2s;
+            background-color: transparent;
+            color: var(--phosphor);
+            border: 1px solid var(--phosphor-dim);
+            font-size: 0.8rem;
+            font-weight: 600;
+            font-family: inherit;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            padding: 0.55rem 1rem;
+            border-radius: 0;
+            transition: all 0.15s;
             cursor: pointer;
         }
-        .btn-action:hover { background-color: #2563eb; }
+        .btn-action::before { content: "> "; }
+        .btn-action:hover {
+            background-color: var(--phosphor);
+            color: var(--term-bg);
+            box-shadow: 0 0 12px var(--phosphor-faint);
+        }
+        .btn-action:disabled { opacity: 0.4; cursor: wait; }
 
         .btn-danger-outline {
             background-color: transparent;
-            border: 1px solid rgba(239, 68, 68, 0.4);
-            color: #f87171;
-            font-size: 0.78rem;
-            padding: 0.3rem 0.75rem;
-            border-radius: 4px;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-        .btn-danger-outline:hover {
-            background-color: rgba(239, 68, 68, 0.15);
-        }
-
-        .btn-toolbar {
-            display: flex;
-            gap: 6px;
-            align-items: center;
-            flex-wrap: wrap;
-        }
-        .btn-sm-custom {
-            background-color: transparent;
-            border: 1px solid var(--border-color);
-            color: var(--text-muted);
-            font-size: 0.75rem;
-            padding: 0.25rem 0.6rem;
-            border-radius: 4px;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-        .btn-sm-custom:hover {
-            background-color: var(--border-color);
-            color: white;
-        }
-
-        .search-input {
-            background-color: var(--bg-base);
-            border: 1px solid var(--border-color);
-            color: var(--text-main);
-            font-size: 0.8rem;
-            padding: 0.3rem 0.75rem;
-            border-radius: 4px;
-            width: 220px;
-        }
-        .search-input::placeholder { color: var(--text-muted); }
-        .search-input:focus {
-            outline: none;
-            border-color: var(--accent-blue);
-            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.15);
-        }
-
-        .table-container {
-            overflow-y: auto;
-            max-height: calc(100vh - 340px);
-        }
-        .table {
-            color: var(--text-main);
-            margin-bottom: 0;
-            font-size: 0.8rem;
-        }
-        .table thead th {
-            background-color: var(--bg-panel);
-            border-bottom: 1px solid var(--border-color);
-            color: var(--text-muted);
-            font-weight: 500;
+            border: 1px solid var(--danger-dim);
+            color: var(--danger);
+            font-size: 0.72rem;
+            font-family: inherit;
             text-transform: uppercase;
             letter-spacing: 0.5px;
+            padding: 0.4rem 0.75rem;
+            border-radius: 0;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .btn-danger-outline:hover { background-color: var(--danger); color: var(--term-bg); }
+
+        .btn-toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+        .btn-sm-custom {
+            background-color: transparent;
+            border: 1px solid var(--term-line-hot);
+            color: var(--text-muted);
             font-size: 0.7rem;
+            font-family: inherit;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 0.3rem 0.65rem;
+            border-radius: 0;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .btn-sm-custom:hover { border-color: var(--phosphor-dim); color: var(--phosphor); }
+
+        .search-input {
+            background-color: var(--term-bg);
+            border: 1px solid var(--term-line-hot);
+            color: var(--text-main);
+            font-size: 0.75rem;
+            font-family: inherit;
+            padding: 0.3rem 0.7rem;
+            border-radius: 0;
+            width: 220px;
+        }
+        .search-input::placeholder { color: var(--text-faint); }
+        .search-input:focus {
+            outline: none;
+            border-color: var(--phosphor-dim);
+            box-shadow: 0 0 0 1px var(--phosphor-dim);
+        }
+
+        /* ---------- Tabela de logs ---------- */
+        .table-container { overflow-y: auto; max-height: calc(100vh - 340px); }
+        .table { color: var(--text-main); margin-bottom: 0; font-size: 0.75rem; }
+        .table thead th {
+            background-color: var(--term-panel-2);
+            border-bottom: 1px solid var(--term-line-hot);
+            color: var(--text-muted);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            font-size: 0.65rem;
             position: sticky;
             top: 0;
             z-index: 1;
-            padding: 0.75rem 1rem;
+            padding: 0.6rem 0.85rem;
         }
         .table tbody td {
-            border-bottom: 1px solid var(--border-color);
-            padding: 0.75rem 1rem;
+            border-bottom: 1px solid var(--term-line);
+            padding: 0.6rem 0.85rem;
             vertical-align: middle;
         }
-        .table tbody tr {
-            transition: background-color 0.15s;
-        }
-        .table tbody tr:hover {
-            background-color: rgba(255, 255, 255, 0.03);
-        }
-        .table tbody tr.new-row {
-            animation: fadeIn 0.5s ease-out;
-        }
+        .table tbody tr { transition: background-color 0.12s; }
+        .table tbody tr:hover { background-color: rgba(74, 222, 128, 0.04); }
+        .table tbody tr.new-row { animation: fadeIn 0.6s ease-out; }
         @keyframes fadeIn {
-            from { background-color: rgba(56, 189, 248, 0.1); }
-            to { background-color: transparent; }
+            from { background-color: rgba(74, 222, 128, 0.18); }
+            to   { background-color: transparent; }
         }
 
-        .data-mono {
-            font-family: 'Consolas', 'Menlo', monospace;
-            font-size: 0.75rem;
-        }
-        .hash-id { color: var(--text-muted); }
-        .ip-address { color: var(--accent-blue); }
+        .data-mono { font-family: inherit; font-size: 0.72rem; }
+        .hash-id { color: var(--phosphor-dim); }
+        .ip-address { color: var(--phosphor); }
 
         .severity-badge {
             display: inline-block;
-            padding: 0.25rem 0.5rem;
-            border-radius: 4px;
-            font-size: 0.7rem;
-            font-weight: 600;
+            padding: 0.2rem 0.55rem;
+            border-radius: 0;
+            font-size: 0.65rem;
+            font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.5px;
+            border: 1px solid;
         }
-        .sev-critica { background: rgba(220, 38, 38, 0.15); color: #f87171; border: 1px solid rgba(220, 38, 38, 0.3); }
-        .sev-alta { background: rgba(234, 88, 12, 0.15); color: #fb923c; border: 1px solid rgba(234, 88, 12, 0.3); }
-        .sev-media { background: rgba(202, 138, 4, 0.15); color: #facc15; border: 1px solid rgba(202, 138, 4, 0.3); }
+        .sev-critica { background: var(--danger-dim); color: var(--danger); border-color: var(--danger); }
+        .sev-alta    { background: var(--high-dim);   color: var(--high);   border-color: var(--high); }
+        .sev-media   { background: var(--amber-dim);  color: var(--amber);  border-color: var(--amber); }
 
         .method-badge {
-            font-size: 0.7rem;
-            padding: 2px 6px;
-            border-radius: 3px;
-            background: #334155;
-            color: #cbd5e1;
+            font-size: 0.65rem;
+            padding: 1px 5px;
+            border-radius: 0;
+            background: var(--term-line-hot);
+            color: var(--text-main);
             margin-right: 6px;
             font-weight: 600;
         }
-
         .mitre-tag {
-            font-size: 0.65rem;
+            font-size: 0.62rem;
             padding: 1px 5px;
-            border-radius: 3px;
-            background: rgba(56, 189, 248, 0.1);
-            color: var(--accent-blue);
-            border: 1px solid rgba(56, 189, 248, 0.2);
-            font-family: 'Consolas', monospace;
+            border-radius: 0;
+            background: transparent;
+            color: var(--phosphor-dim);
+            border: 1px solid var(--phosphor-faint);
+            font-family: inherit;
         }
-
         .payload-box {
-            background-color: #020617;
-            color: #a78bfa;
-            border: 1px solid #1e293b;
-            padding: 0.3rem 0.5rem;
-            border-radius: 4px;
+            background-color: #060906;
+            color: var(--amber);
+            border: 1px solid var(--term-line-hot);
+            border-left: 2px solid var(--amber-dim);
+            padding: 0.25rem 0.5rem;
+            border-radius: 0;
             white-space: nowrap;
             overflow-x: auto;
             max-width: 250px;
+            font-size: 0.7rem;
         }
-        .payload-box::-webkit-scrollbar { height: 4px; }
-        .payload-box::-webkit-scrollbar-thumb {
-            background-color: #334155;
-            border-radius: 4px;
-        }
+        .payload-box::-webkit-scrollbar { height: 3px; }
+        .payload-box::-webkit-scrollbar-thumb { background-color: var(--term-line-hot); }
 
+        /* ---------- Toasts de alerta ---------- */
         .toast-container {
-            position: fixed;
-            top: 16px;
-            right: 16px;
-            z-index: 9999;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
+            position: fixed; top: 16px; right: 16px; z-index: 9999;
+            display: flex; flex-direction: column; gap: 8px;
         }
         .sim-toast {
-            background: var(--bg-panel);
-            border: 1px solid var(--accent-red);
-            border-left: 4px solid var(--accent-red);
-            border-radius: 6px;
-            padding: 12px 16px;
+            background: var(--term-panel);
+            border: 1px solid var(--danger);
+            border-left: 3px solid var(--danger);
+            border-radius: 0;
+            padding: 11px 14px;
             color: var(--text-main);
-            font-size: 0.82rem;
+            font-size: 0.76rem;
             min-width: 320px;
-            box-shadow: 0 8px 24px rgba(0,0,0,0.4);
-            animation: slideIn 0.3s ease-out;
-            display: flex;
-            align-items: flex-start;
-            gap: 10px;
+            box-shadow: 0 0 20px rgba(255, 91, 91, 0.15);
+            animation: slideIn 0.25s ease-out;
+            display: flex; align-items: flex-start; gap: 10px;
         }
-        .sim-toast .toast-icon {
-            font-size: 1.1rem;
-            flex-shrink: 0;
-            margin-top: 1px;
-        }
-        .sim-toast .toast-body {
-            flex: 1;
-        }
+        .sim-toast .toast-icon { color: var(--danger); flex-shrink: 0; font-weight: 700; }
+        .sim-toast .toast-body { flex: 1; }
         .sim-toast .toast-title {
-            font-weight: 600;
-            color: #f87171;
-            font-size: 0.78rem;
-            text-transform: uppercase;
-            letter-spacing: 0.3px;
+            font-weight: 700; color: var(--danger);
+            font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px;
         }
-        .sim-toast .toast-msg {
-            color: var(--text-muted);
-            font-size: 0.78rem;
-            margin-top: 2px;
-        }
-        @keyframes slideIn {
-            from { transform: translateX(100%); opacity: 0; }
-            to { transform: translateX(0); opacity: 1; }
-        }
-        @keyframes slideOut {
-            from { transform: translateX(0); opacity: 1; }
-            to { transform: translateX(100%); opacity: 0; }
-        }
+        .sim-toast .toast-msg { color: var(--text-muted); font-size: 0.72rem; margin-top: 2px; }
+        @keyframes slideIn { from { transform: translateX(110%); } to { transform: translateX(0); } }
+        @keyframes slideOut { from { transform: translateX(0); } to { transform: translateX(110%); } }
 
+        /* ---------- Resultado da simulacao ---------- */
         .sim-result {
             margin-top: 12px;
-            padding: 10px;
-            border-radius: 4px;
-            font-size: 0.78rem;
+            padding: 9px 11px;
+            border-radius: 0;
+            font-size: 0.74rem;
             display: none;
+            border-left: 3px solid;
         }
+        .sim-result::before { content: "[ "; }
+        .sim-result::after  { content: " ]"; }
         .sim-result.blocked {
             display: block;
-            background: rgba(239, 68, 68, 0.1);
-            border: 1px solid rgba(239, 68, 68, 0.3);
-            color: #f87171;
+            background: var(--danger-dim);
+            border-color: var(--danger);
+            color: var(--danger);
         }
         .sim-result.passed {
             display: block;
-            background: rgba(34, 197, 94, 0.1);
-            border: 1px solid rgba(34, 197, 94, 0.3);
-            color: #22c55e;
+            background: var(--phosphor-faint);
+            border-color: var(--phosphor);
+            color: var(--phosphor);
         }
 
-        .filter-pills {
-            display: flex;
-            gap: 6px;
-            flex-wrap: wrap;
-        }
+        /* ---------- Filtros ---------- */
+        .filter-pills { display: flex; gap: 0; flex-wrap: wrap; border: 1px solid var(--term-line-hot); }
         .filter-pill {
-            font-size: 0.72rem;
-            padding: 3px 10px;
-            border-radius: 12px;
-            border: 1px solid var(--border-color);
+            font-size: 0.68rem;
+            padding: 3px 11px;
+            border-radius: 0;
+            border: none;
+            border-right: 1px solid var(--term-line-hot);
             background: transparent;
             color: var(--text-muted);
             cursor: pointer;
-            transition: all 0.2s;
+            transition: all 0.12s;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-family: inherit;
         }
+        .filter-pill:last-child { border-right: none; }
         .filter-pill:hover, .filter-pill.active {
-            background: rgba(56, 189, 248, 0.1);
-            border-color: var(--accent-blue);
-            color: var(--accent-blue);
+            background: var(--phosphor-dim);
+            color: #fff;
         }
 
+        /* ---------- Rodape ---------- */
         .footer-bar {
-            background: var(--bg-panel);
-            border-top: 1px solid var(--border-color);
-            padding: 6px 24px;
-            font-size: 0.72rem;
+            background: var(--term-panel);
+            border-top: 1px solid var(--term-line-hot);
+            padding: 5px 22px;
+            font-size: 0.68rem;
             color: var(--text-muted);
             display: flex;
             justify-content: space-between;
             position: fixed;
-            bottom: 0;
-            left: 0;
-            right: 0;
+            bottom: 0; left: 0; right: 0;
         }
-        /* [Anthony] Painel de Inteligencia - grafico de barras horizontais */
-        .intel-chart { display: flex; flex-direction: column; gap: 12px; }
-        .intel-bar-row { display: flex; align-items: center; gap: 12px; font-size: 0.8rem; }
+        .footer-bar span:first-child::before { content: "● "; color: var(--phosphor-dim); }
+
+        /* ---------- Painel de inteligencia ---------- */
+        .intel-chart { display: flex; flex-direction: column; gap: 10px; }
+        .intel-bar-row { display: flex; align-items: center; gap: 12px; font-size: 0.74rem; }
         .intel-bar-label { flex: 0 0 200px; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .intel-bar-track { flex: 1; background: var(--bg-base); border: 1px solid var(--border-color); border-radius: 4px; height: 22px; position: relative; overflow: hidden; }
-        .intel-bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent-blue), #0ea5e9); border-radius: 3px; transition: width 0.4s ease; min-width: 2px; }
-        .intel-bar-value { flex: 0 0 40px; text-align: right; font-weight: 700; color: #f8fafc; }
+        .intel-bar-track { flex: 1; background: var(--term-bg); border: 1px solid var(--term-line-hot); border-radius: 0; height: 18px; position: relative; overflow: hidden; }
+        .intel-bar-fill { height: 100%; background: var(--phosphor-dim); border-radius: 0; transition: width 0.4s ease; min-width: 2px; box-shadow: inset 0 0 8px rgba(74,222,128,0.3); }
+        .intel-bar-value { flex: 0 0 36px; text-align: right; font-weight: 700; color: var(--phosphor); }
+
+        .text-muted { color: var(--text-muted) !important; }
     </style>
 </head>
 <body>
@@ -463,10 +474,13 @@
     <header class="topbar">
         <div class="brand">
             <span class="brand-prefix">S.I.M</span>
-            SISTEMA DE INTELIGENCIA E MONITORAMENTO
+            SISTEMA DE INTELIGÊNCIA E MONITORAMENTO
         </div>
         <div class="topbar-right">
             <div class="clock" id="relogio"></div>
+            <div class="status-container" id="badgeModo" title="Modo de operacao do WAF">
+                <span id="modoTexto">...</span>
+            </div>
             <div class="status-container">
                 <div class="pulse-dot"></div>
                 CAPTURA ATIVA
@@ -485,7 +499,7 @@
                 <div class="stat-icon">&#9632;</div>
             </div>
             <div class="stat-card stat-critica">
-                <div class="stat-label">Criticas</div>
+                <div class="stat-label">Críticas</div>
                 <div class="stat-value" id="statCriticas">0</div>
             </div>
             <div class="stat-card stat-alta">
@@ -493,11 +507,11 @@
                 <div class="stat-value" id="statAltas">0</div>
             </div>
             <div class="stat-card stat-media">
-                <div class="stat-label">Medias</div>
+                <div class="stat-label">Médias</div>
                 <div class="stat-value" id="statMedias">0</div>
             </div>
             <div class="stat-card stat-ips">
-                <div class="stat-label">IPs Unicos</div>
+                <div class="stat-label">IPs Únicos</div>
                 <div class="stat-value" id="statIps">0</div>
             </div>
         </div>
@@ -506,12 +520,12 @@
 
             <div class="col-lg-3 col-md-4">
                 <div class="panel">
-                    <div class="panel-header">
-                        Modulo de Simulacao de Ameacas
+                    <div class="panel-header" id="tituloSimulador">
+                        Módulo de Simulação de Ameaças
                     </div>
                     <div class="panel-body">
                         <p class="text-muted" style="font-size: 0.8rem; margin-bottom: 1.5rem;">
-                            Dispare requisicoes anomalas controladas para auditar a capacidade de resposta e catalogacao do motor WAF/IDS local.
+                            Dispare requisições anômalas controladas para auditar a capacidade de resposta e catalogação do motor WAF/IDS local.
                         </p>
 
                         <form onsubmit="dispararAtaque(event)">
@@ -521,7 +535,7 @@
                                     <option value="sqli">SQL Injection (SQLi)</option>
                                     <option value="xss">Cross-Site Scripting (XSS)</option>
                                     <option value="lfi">Path Traversal / LFI</option>
-                                    <option value="rce">Execucao Remota (RCE)</option>
+                                    <option value="rce">Execução Remota (RCE)</option>
                                     <option value="scan">Reconhecimento (Nmap)</option>
                                     <option value="ssrf">Server-Side Request Forgery</option>
                                     <option value="xxe">XML External Entity (XXE)</option>
@@ -537,14 +551,13 @@
                                     <option value="/api/upload">POST /api/upload</option>
                                 </select>
                             </div>
-                            <button type="submit" class="btn-action w-100" id="btnAtaque">Executar Teste</button>
+                            <button type="submit" class="btn-action w-100" id="btnAtaque">Executar teste</button>
                         </form>
 
                         <div class="sim-result" id="simResult"></div>
 
                         <hr style="border-color: var(--border-color); margin: 1.25rem 0;">
 
-                        <!-- [Anthony - Sprint 4] Exportacao em CSV alem do JSON -->
                         <div class="d-flex gap-2 mb-2">
                             <button class="btn-sm-custom flex-fill" onclick="exportarLogs()">Exportar JSON</button>
                             <button class="btn-sm-custom flex-fill" onclick="exportarLogsCSV()">Exportar CSV</button>
@@ -559,13 +572,13 @@
             <div class="col-lg-9 col-md-8">
                 <div class="panel">
                     <div class="panel-header">
-                        <span>Logs de Interceptacao WAF/IDS</span>
+                        <span>Logs de Interceptação WAF/IDS</span>
                         <div class="btn-toolbar">
                             <div class="filter-pills">
                                 <button class="filter-pill active" data-filter="all" onclick="filtrar('all', this)">Todos</button>
-                                <button class="filter-pill" data-filter="CRITICA" onclick="filtrar('CRITICA', this)">Criticas</button>
+                                <button class="filter-pill" data-filter="CRITICA" onclick="filtrar('CRITICA', this)">Críticas</button>
                                 <button class="filter-pill" data-filter="ALTA" onclick="filtrar('ALTA', this)">Altas</button>
-                                <button class="filter-pill" data-filter="MEDIA" onclick="filtrar('MEDIA', this)">Medias</button>
+                                <button class="filter-pill" data-filter="MEDIA" onclick="filtrar('MEDIA', this)">Médias</button>
                             </div>
                             <input class="search-input" type="text" placeholder="Buscar nos logs..." id="searchInput" oninput="aplicarFiltros()">
                             <button class="btn-sm-custom" onclick="carregarLogs()">Atualizar</button>
@@ -594,20 +607,15 @@
 
         </div>
 
-        <!-- ========================================================= -->
-        <!-- [Anthony Guilherme Cazuni da Silva] Painel de Inteligencia -->
-        <!-- Visao analitica: distribuicao de ataques por tipo e        -->
-        <!-- ranking dos IPs mais ofensores.                            -->
-        <!-- ========================================================= -->
         <div class="row g-4 mt-1">
             <div class="col-lg-7">
                 <div class="panel">
                     <div class="panel-header">
-                        <span>Inteligencia &mdash; Ataques por Tipo</span>
+                        <span>Inteligência &mdash; Ataques por Tipo</span>
                     </div>
                     <div class="panel-body">
                         <div id="graficoTipos" class="intel-chart">
-                            <div class="text-muted" style="font-size:0.8rem;">Sem dados suficientes para analise.</div>
+                            <div class="text-muted" style="font-size:0.8rem;">Sem dados suficientes para análise.</div>
                         </div>
                     </div>
                 </div>
@@ -615,7 +623,7 @@
             <div class="col-lg-5">
                 <div class="panel">
                     <div class="panel-header">
-                        <span>Inteligencia &mdash; Top IPs Ofensores</span>
+                        <span>Inteligência &mdash; Top IPs Ofensores</span>
                     </div>
                     <div class="panel-body">
                         <table class="table" style="margin-bottom:0;">
@@ -652,6 +660,31 @@
         atualizarRelogio();
         setInterval(atualizarRelogio, 1000);
 
+        async function carregarModo() {
+            try {
+                const res = await fetch('/api/health');
+                const dados = await res.json();
+                const el = document.getElementById('modoTexto');
+                const cont = document.getElementById('badgeModo');
+                if (dados.modo === 'proxy') {
+                    el.textContent = 'MODO PROXY';
+                    cont.title = 'Protegendo: ' + (dados.alvoProtegido || 'app-alvo');
+                    cont.style.color = '#4ade80';
+                    // No modo proxy o gerador de ataques interno perde o sentido:
+                    // o trafego real vem de fora. Sinaliza isso ao usuario.
+                    const sim = document.getElementById('tituloSimulador');
+                    if (sim) sim.textContent = 'Gerador de teste (ativo só no modo LAB)';
+                } else {
+                    el.textContent = 'MODO LAB';
+                    cont.title = 'Ambiente didatico fechado';
+                    cont.style.color = '#60a5fa';
+                }
+            } catch (e) {
+                document.getElementById('modoTexto').textContent = 'MODO ?';
+            }
+        }
+        carregarModo();
+
         function mostrarToast(ameaca, gravidade) {
             const container = document.getElementById('toastContainer');
             const toast = document.createElement('div');
@@ -659,7 +692,7 @@
             toast.innerHTML = `
                 <div class="toast-icon">&#9888;</div>
                 <div class="toast-body">
-                    <div class="toast-title">Ameaca Detectada</div>
+                    <div class="toast-title">Ameaça Detectada</div>
                     <div class="toast-msg">${escapeHTML(ameaca)} [${gravidade}]</div>
                 </div>
             `;
@@ -685,15 +718,13 @@
             } catch (e) {}
         }
 
-        // [Anthony Guilherme Cazuni da Silva] Renderiza grafico de
-        // ataques por tipo e ranking de IPs ofensores.
         function renderizarInteligencia(stats) {
             const grafico = document.getElementById('graficoTipos');
             const porTipo = stats.porTipo || {};
             const entradas = Object.entries(porTipo).sort((a, b) => b[1] - a[1]);
 
             if (entradas.length === 0) {
-                grafico.innerHTML = '<div class="text-muted" style="font-size:0.8rem;">Sem dados suficientes para analise.</div>';
+                grafico.innerHTML = '<div class="text-muted" style="font-size:0.8rem;">Sem dados suficientes para análise.</div>';
             } else {
                 const maxValor = Math.max(...entradas.map(e => e[1]));
                 grafico.innerHTML = entradas.map(([tipo, qtd]) => {
@@ -740,7 +771,7 @@
                 aplicarFiltros();
                 carregarStats();
             } catch (err) {
-                console.error('Falha de conexao:', err);
+                console.error('Falha de conexão:', err);
             }
         }
 
@@ -779,7 +810,7 @@
                 tbody.innerHTML = `
                     <tr>
                         <td colspan="8" class="text-center text-muted py-5" style="border-bottom:none;">
-                            Trafego limpo. Nenhuma anomalia detectada no momento.
+                            Tráfego limpo. Nenhuma anomalia detectada no momento.
                         </td>
                     </tr>`;
                 return;
@@ -795,7 +826,10 @@
                     hour: '2-digit', minute: '2-digit', second: '2-digit'
                 });
 
-                const hashId = log.id.toString(16).toUpperCase();
+                const partes = String(log.id).split('-');
+                const ms = parseInt(partes[0], 10);
+                const seq = partes[1] || '0';
+                const hashId = (Number.isFinite(ms) ? ms.toString(16).toUpperCase() : String(log.id)) + '-' + seq;
 
                 const tr = document.createElement('tr');
                 tr.className = 'new-row';
@@ -883,15 +917,15 @@
                     resultado.innerHTML = '<strong>BLOQUEADO</strong> - O WAF interceptou o payload com sucesso.';
                 } else {
                     resultado.className = 'sim-result passed';
-                    resultado.innerHTML = '<strong>PASSOU</strong> - O payload nao foi detectado pelo WAF.';
+                    resultado.innerHTML = '<strong>PASSOU</strong> - O payload não foi detectado pelo WAF.';
                 }
             } catch(e) {
                 resultado.className = 'sim-result blocked';
-                resultado.innerHTML = '<strong>ERRO</strong> - Falha na requisicao.';
+                resultado.innerHTML = '<strong>ERRO</strong> - Falha na requisição.';
             }
 
             btn.disabled = false;
-            btn.textContent = 'Executar Teste';
+            btn.textContent = 'Executar teste';
             setTimeout(carregarLogs, 300);
         }
 
@@ -899,7 +933,6 @@
             window.open('/api/forensic/export', '_blank');
         }
 
-        // [Anthony - Sprint 4] Exporta os logs em CSV (abre no Excel/Calc).
         function exportarLogsCSV() {
             window.open('/api/forensic/export?formato=csv', '_blank');
         }

@@ -1,0 +1,48 @@
+# ============================================================
+# [Sprint 5] Ambiente "veridico" completo, em containers isolados.
+#
+#   waf       -> o motor S.I.M. em MODO PROXY
+#   juiceshop -> aplicacao-alvo deliberadamente vulneravel
+#                (OWASP Juice Shop), usada APENAS como vitima de
+#                treino dentro da rede interna do Docker.
+#
+# O navegador acessa SEMPRE o WAF (porta 3000). A Juice Shop NAO
+# expoe porta para o host: so e alcancavel atraves do WAF, pela
+# rede interna. Assim, todo trafego passa obrigatoriamente pela
+# inspecao antes de chegar na app protegida.
+#
+# Subir:   docker compose up --build
+# Painel:  http://localhost:3000
+# ============================================================
+services:
+  waf:
+    build: .
+    container_name: sim-waf
+    environment:
+      MODE: proxy
+      PORT: 3000
+      # Resolve pelo nome do servico na rede interna do compose
+      TARGET_URL: http://juiceshop:3000
+    ports:
+      - "3000:3000"
+    volumes:
+      # Persiste os logs forenses fora do container
+      - ./data:/app/data
+    depends_on:
+      - juiceshop
+    networks:
+      - sim-net
+
+  juiceshop:
+    image: bkimminich/juice-shop
+    container_name: sim-juiceshop
+    # SEM mapeamento de portas para o host: a app-alvo so existe
+    # dentro da rede interna, alcancavel unicamente pelo WAF.
+    expose:
+      - "3000"
+    networks:
+      - sim-net
+
+networks:
+  sim-net:
+    driver: bridge

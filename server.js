@@ -3,27 +3,38 @@ const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 const fsp = require('fs').promises;
+const crypto = require('crypto');
+const http = require('http');
+const https = require('https');
 
 const app = express();
-const port = 3000;
+
+// PORT       -> porta de escuta (default 3000)
+// TARGET_URL -> app protegida no modo proxy (ex: http://juiceshop:3000)
+
+const MODE = (process.env.MODE || 'lab').toLowerCase();
+const port = parseInt(process.env.PORT, 10) || 3000;
+const TARGET_URL = process.env.TARGET_URL || 'http://localhost:8080';
+
+if (MODE !== 'lab' && MODE !== 'proxy') {
+    console.error(`[!] MODE invalido: "${MODE}". Use "lab" ou "proxy". Abortando.`);
+    process.exit(1);
+}
 
 app.use(express.json());
 app.use(cors());
 
-// ============================================================
-// [Alice Botton Dal Paz] Sprint 4
-// Persistencia forense em disco com gravacao ASSINCRONA.
-// Substitui o writeFileSync sincrono da Sprint 3 (que travava
-// o event loop sob carga alta) por fs.promises.writeFile com
-// serializacao por fila: enquanto uma gravacao esta em
-// andamento, novas requisicoes sao agrupadas e gravadas em
-// seguida, evitando race conditions no arquivo.
-// ============================================================
 const DATA_DIR = path.join(__dirname, 'data');
 const LOG_FILE = path.join(DATA_DIR, 'forensic_logs.json');
 const horaInicializacao = Date.now();
 
 let logsForenses = [];
+
+let contadorIncidentes = 0;
+function gerarIdIncidente() {
+    contadorIncidentes += 1;
+    return `${Date.now()}-${contadorIncidentes}`;
+}
 
 async function garantirDiretorioDados() {
     try {
@@ -55,9 +66,6 @@ let gravando = false;
 let novaGravacaoPendente = false;
 
 async function persistirLogs() {
-    // Se ja existe uma gravacao em andamento, apenas marca que
-    // outra precisa acontecer em seguida (coalesce). Evita
-    // gravar N vezes seguidas quando chegam N requisicoes juntas.
     if (gravando) {
         novaGravacaoPendente = true;
         return;
@@ -84,18 +92,13 @@ async function persistirLogs() {
 })();
 
 const rateLimitMap = new Map();
-const RATE_LIMIT_WINDOW = 10000;
-const RATE_LIMIT_MAX = 20;
+const RATE_LIMIT_WINDOW = parseInt(process.env.RATE_LIMIT_WINDOW, 10) || 10000;
+const RATE_LIMIT_MAX = parseInt(process.env.RATE_LIMIT_MAX, 10) || (MODE === 'proxy' ? 300 : 60);
 
-// ============================================================
-// [Gabriel Henrique Robette Ferri] Blocklist automatica de IPs
-// Um IP que acumula muitos incidentes graves passa a ser
-// bloqueado preventivamente, antes mesmo da analise de payload.
-// ============================================================
 const contagemIncidentesPorIp = new Map();
 const ipsBloqueados = new Map(); // ip -> { motivo, desde, expira }
-const LIMITE_INCIDENTES_BLOCKLIST = 5;
-const DURACAO_BLOCKLIST = 5 * 60 * 1000; // 5 minutos
+const LIMITE_INCIDENTES_BLOCKLIST = parseInt(process.env.BLOCKLIST_LIMITE, 10) || 5;
+const DURACAO_BLOCKLIST = (parseInt(process.env.BLOCKLIST_MINUTOS, 10) || 5) * 60 * 1000;
 
 function registrarIncidenteIp(ip) {
     const atual = contagemIncidentesPorIp.get(ip) || 0;
@@ -161,11 +164,9 @@ app.use((req, res, next) => {
     const userAgent = req.get('User-Agent') || 'Desconhecido';
     const dataHora = new Date().toISOString();
 
-    // [Bugfix Sprint 3] Rotas internas de monitoramento/forense nao
-    // passam pelo WAF, evitando que a equipe de seguranca seja
-    // bloqueada pela propria blocklist ao consultar o painel.
-    const rotasIsentas = ['/api/health', '/api/forensic/'];
-    if (rotasIsentas.some(rota => req.path.startsWith(rota)) || req.path === '/') {
+    const rotasIsentas = ['/api/health', '/api/forensic/', '/_waf'];
+    const raizIsenta = (MODE === 'lab' && req.path === '/');
+    if (rotasIsentas.some(rota => req.path.startsWith(rota)) || raizIsenta) {
         return next();
     }
 
@@ -198,12 +199,13 @@ app.use((req, res, next) => {
 
     let ameacaDetectada = null;
 
-    // [Gabriel] IP ja na blocklist: barra imediatamente
+    const recursoEstatico = /(^\/socket\.io\/|^\/assets\/|^\/favicon\.ico|\.(js|css|png|jpe?g|gif|svg|ico|woff2?|ttf|map)(\?|$))/i.test(req.path);
+
     if (ipEstaBloqueado(ipOrigem)) {
         ameacaDetectada = { tipo: "IP na Blocklist (Reincidente)", gravidade: "CRITICA", mitre: "T1595" };
     }
 
-    if (!ameacaDetectada && verificarRateLimit(ipOrigem)) {
+    if (!ameacaDetectada && !recursoEstatico && verificarRateLimit(ipOrigem)) {
         ameacaDetectada = { tipo: "Brute Force / Rate Limit Excedido", gravidade: "ALTA", mitre: "T1110" };
     }
 
@@ -218,7 +220,7 @@ app.use((req, res, next) => {
 
     if (ameacaDetectada) {
         const logEntry = {
-            id: Date.now(),
+            id: gerarIdIncidente(),
             timestamp: dataHora,
             ip: ipOrigem,
             metodo: metodo,
@@ -236,10 +238,8 @@ app.use((req, res, next) => {
             logsForenses = logsForenses.slice(0, 500);
         }
 
-        // [Gabriel] contabiliza incidente para a blocklist automatica
         registrarIncidenteIp(ipOrigem);
 
-        // [Alice] persiste os logs em disco (agora assincrono)
         persistirLogs();
 
         return res.status(403).json({
@@ -248,27 +248,89 @@ app.use((req, res, next) => {
         });
     }
 
+    // Trafego considerado limpo pelo WAF.
+    if (MODE === 'proxy') {
+        // Modo real: encaminha pra aplicacao protegida.
+        return encaminharParaAlvo(req, res);
+    }
+    // Modo lab: segue para as rotas-isca internas.
     next();
 });
 
+function encaminharParaAlvo(req, res) {
+    let alvo;
+    try {
+        alvo = new URL(TARGET_URL);
+    } catch (e) {
+        res.status(502).json({ erro: 'TARGET_URL invalida no servidor WAF.' });
+        return;
+    }
+
+    const cliente = alvo.protocol === 'https:' ? https : http;
+
+    // Reconstroi o corpo (o express.json ja consumiu o stream original).
+    let corpoBuffer = null;
+    if (req.body && Object.keys(req.body).length > 0) {
+        corpoBuffer = Buffer.from(JSON.stringify(req.body), 'utf-8');
+    }
+
+    const cabecalhos = { ...req.headers };
+    cabecalhos.host = alvo.host; // ajusta o Host para a app-alvo
+    if (corpoBuffer) {
+        cabecalhos['content-length'] = Buffer.byteLength(corpoBuffer);
+        cabecalhos['content-type'] = 'application/json';
+    }
+    // Marca a passagem pelo WAF (util para a app-alvo / debugging).
+    cabecalhos['x-forwarded-by'] = 'S.I.M-WAF';
+
+    const opcoes = {
+        protocol: alvo.protocol,
+        hostname: alvo.hostname,
+        port: alvo.port || (alvo.protocol === 'https:' ? 443 : 80),
+        method: req.method,
+        path: req.originalUrl,
+        headers: cabecalhos
+    };
+
+    const upstream = cliente.request(opcoes, (respAlvo) => {
+        res.status(respAlvo.statusCode || 502);
+        for (const [chave, valor] of Object.entries(respAlvo.headers)) {
+            // evita conflito de transfer-encoding/connection no repasse
+            if (['transfer-encoding', 'connection'].includes(chave.toLowerCase())) continue;
+            res.setHeader(chave, valor);
+        }
+        respAlvo.pipe(res);
+    });
+
+    upstream.on('error', (e) => {
+        console.error('[!] Falha ao encaminhar para a app-alvo:', e.message);
+        if (!res.headersSent) {
+            res.status(502).json({
+                erro: 'WAF online, mas a aplicacao protegida nao respondeu.',
+                detalhe: e.message
+            });
+        }
+    });
+
+    if (corpoBuffer) upstream.write(corpoBuffer);
+    upstream.end();
+}
+
+// O painel do WAF:
+//  - modo lab:   servido na raiz "/"
+//  - modo proxy: servido em "/_waf" (a raiz e da app-alvo protegida)
 app.get('/', (req, res) => {
+    if (MODE === 'proxy') {
+        // No proxy, a raiz pertence a app-alvo: encaminha.
+        return encaminharParaAlvo(req, res);
+    }
     res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-// ============================================================
-// [Gabriel Henrique Robette Ferri] Sprint 4
-// Paginacao + busca + filtro SERVER-SIDE em /api/forensic/logs
-//
-// Substitui o "retorna a lista inteira" da Sprint 3, que nao
-// escalava bem com centenas de logs. Mantida compatibilidade
-// retro: sem query params, devolve os mesmos campos antigos
-// (apenas o array de registros), para nao quebrar a UI atual.
-//
-// Query params suportados:
-//   ?page=N&pageSize=M    -> ativa modo paginado
-//   ?q=texto              -> busca em ameaca/ip/alvo/payload
-//   ?gravidade=CRITICA    -> filtra por gravidade
-// ============================================================
+app.get('/_waf', (req, res) => {
+    res.sendFile(path.join(__dirname, 'index.html'));
+});
+
 app.get('/api/forensic/logs', (req, res) => {
     const { page, pageSize, q, gravidade } = req.query;
 
@@ -330,8 +392,6 @@ app.get('/api/forensic/stats', (req, res) => {
     const agora = Date.now();
     const ultimas24h = logsForenses.filter(l => (agora - new Date(l.timestamp).getTime()) < 86400000).length;
 
-    // [Anthony Guilherme Cazuni da Silva] Ranking de IPs ofensores
-    // para alimentar o painel de inteligencia do frontend.
     const contagemIp = {};
     logsForenses.forEach(l => {
         contagemIp[l.ip] = (contagemIp[l.ip] || 0) + 1;
@@ -344,14 +404,6 @@ app.get('/api/forensic/stats', (req, res) => {
     return res.json({ total, criticas, altas, medias, ipsUnicos, ultimas24h, porTipo, topIps });
 });
 
-// ============================================================
-// [Anthony Guilherme Cazuni da Silva] Sprint 4
-// Exportacao em CSV alem do JSON ja existente.
-// O perito pode abrir o relatorio direto no Excel/LibreOffice.
-//
-// Query params:
-//   ?formato=csv  -> exporta CSV (default continua JSON)
-// ============================================================
 function escaparCampoCsv(valor) {
     if (valor === null || valor === undefined) return '';
     const s = String(valor);
@@ -397,20 +449,17 @@ app.get('/api/forensic/export', (req, res) => {
 app.delete('/api/forensic/logs', (req, res) => {
     const total = logsForenses.length;
     logsForenses = [];
-    persistirLogs(); // [Alice] reflete a limpeza no disco
+    persistirLogs();
     return res.json({ mensagem: `${total} registros removidos.` });
 });
 
-// ============================================================
-// [Alice Botton Dal Paz] Health-check do servico
-// Permite monitorar disponibilidade, uptime e estado da
-// persistencia de logs.
-// ============================================================
 app.get('/api/health', (req, res) => {
     const uptimeSegundos = Math.floor((Date.now() - horaInicializacao) / 1000);
     return res.json({
         status: 'online',
         servico: 'S.I.M. WAF/IDS',
+        modo: MODE,
+        alvoProtegido: MODE === 'proxy' ? TARGET_URL : null,
         uptimeSegundos,
         totalLogs: logsForenses.length,
         persistenciaAtiva: fs.existsSync(DATA_DIR),
@@ -418,11 +467,6 @@ app.get('/api/health', (req, res) => {
     });
 });
 
-// ============================================================
-// [Gabriel Henrique Robette Ferri] Gestao da blocklist
-// Consulta os IPs atualmente bloqueados e permite remover
-// manualmente um IP da lista (desbloqueio).
-// ============================================================
 app.get('/api/forensic/blocklist', (req, res) => {
     const lista = [];
     for (const [ip, registro] of ipsBloqueados) {
@@ -462,9 +506,16 @@ app.post('/api/upload', (req, res) => {
 app.listen(port, () => {
     console.log(`[+] S.I.M. - Sistema de Inteligencia e Monitoramento`);
     console.log(`[+] Motor WAF/IDS ativo na porta ${port}`);
+    console.log(`[+] MODO DE OPERACAO: ${MODE.toUpperCase()}`);
+    if (MODE === 'proxy') {
+        console.log(`[+] Aplicacao protegida (alvo): ${TARGET_URL}`);
+        console.log(`[+] Trafego limpo sera encaminhado; ataques bloqueados antes do alvo.`);
+    } else {
+        console.log(`[+] Ambiente de laboratorio fechado (rotas-isca internas).`);
+    }
     console.log(`[+] ${10} assinaturas de ameacas carregadas`);
     console.log(`[+] Rate Limiting: ${RATE_LIMIT_MAX} req/${RATE_LIMIT_WINDOW/1000}s por IP`);
     console.log(`[+] Blocklist automatica: ${LIMITE_INCIDENTES_BLOCKLIST} incidentes -> bloqueio de ${DURACAO_BLOCKLIST/60000}min`);
     console.log(`[+] Persistencia de logs (assincrona): ${LOG_FILE}`);
-    console.log(`[+] Acesse http://localhost:3000 para abrir o painel.`);
+    console.log(`[+] Acesse http://localhost:${port} para abrir o painel.`);
 });

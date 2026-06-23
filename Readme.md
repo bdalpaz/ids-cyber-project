@@ -35,26 +35,73 @@ Sempre que uma anomalia é detetada, o motor interrompe a ligação (Retorna HTT
 * Método e Alvo solicitado (URL).
 * Reconstrução do *Payload* (URL + Body + User-Agent).
 
-No ecrã, o identificador único do incidente (gerado com base nos milissegundos do servidor) é convertido automaticamente para formato **Hexadecimal**, simulando a aparência de um *Hash* de evidência pericial. O *payload* capturado é encapsulado e neutralizado (`escapeHTML`) para evitar execuções acidentais no navegador do perito.
+No ecrã, o identificador único do incidente é apresentado em formato
+**Hexadecimal**, simulando a aparência de um *Hash* de evidência
+pericial (veja a seção 9.4 para o formato atual do identificador). O
+*payload* capturado é encapsulado e neutralizado (`escapeHTML`) para
+evitar execuções acidentais no navegador do perito.
 
 ### 4.3. Monitorização em Tempo Real
 O painel frontal faz *polling* automático (pedidos em segundo plano) à rota `/api/forensic/logs` a cada 3 segundos. Isto garante que a equipa de segurança veja os novos incidentes a surgir na grelha sem necessidade de recarregar a página manualmente.
 
 ## 5. Instalação e Execução
 
-### Pré-requisitos
-* [Node.js](https://nodejs.org/) instalado no sistema local.
+O S.I.M. opera em dois modos (veja a seção 9). A forma **recomendada**
+de executar é via Docker, que sobe o WAF em modo `proxy` já protegendo
+uma aplicação-alvo real — tudo no ar com um único comando.
 
-### Passo a Passo
-1. Abra o terminal (linha de comandos) e navegue até à pasta raiz do projeto.
-2. Instale as dependências necessárias (Express e CORS) executando o comando:
-   ```bash
-   npm install express cors   ```
-3. Inicie o servidor:
-   ```bash
-   npm start
-   ```
-4. Acesse `http://localhost:3000` no navegador.
+### 5.1. Recomendado: ambiente completo via Docker (modo proxy)
+
+**Pré-requisitos:** [Docker](https://www.docker.com/) e Docker Compose.
+
+```bash
+docker compose up --build
+```
+
+Isto sobe dois containers isolados: o motor S.I.M. em modo `proxy` e a
+aplicação **OWASP Juice Shop** (a vítima de treino). Acesse
+`http://localhost:3000` — todo o tráfego passa pelo WAF antes de
+chegar à aplicação protegida. É o cenário que demonstra o WAF
+funcionando "de verdade", e funciona de primeira porque a app-alvo
+sobe junto.
+
+No modo proxy, a raiz (`/`) pertence à aplicação protegida; o painel
+de monitoramento do WAF fica em **`http://localhost:3000/_waf`**.
+(No modo `lab`, o painel continua na raiz `/`.)
+
+### 5.2. Alternativa leve: modo laboratório (sem Docker)
+
+Para desenvolvimento rápido ou para explorar o motor de detecção sem
+montar nada externo, rode apenas o WAF em modo `lab`. Ele é
+auto-suficiente: o próprio painel dispara os ataques contra rotas-isca
+internas.
+
+**Pré-requisitos:** [Node.js](https://nodejs.org/).
+
+```bash
+npm install
+npm start
+```
+
+Acesse `http://localhost:3000`. O `npm start` sobe em modo `lab` por
+padrão (ambiente fechado, sem dependência de app externa).
+
+### 5.3. Modo proxy sem Docker (avançado)
+
+Se quiser rodar o WAF em proxy sem Docker, é preciso ter uma aplicação
+de pé e apontar a variável `TARGET_URL` para ela:
+
+```bash
+# Linux/macOS
+MODE=proxy TARGET_URL=http://localhost:8080 npm start
+
+# Windows PowerShell
+$env:MODE="proxy"; $env:TARGET_URL="http://localhost:8080"; npm start
+```
+
+Sem uma app respondendo em `TARGET_URL`, o WAF sobe mas as requisições
+encaminhadas retornam erro 502 — por isso o caminho recomendado para
+proxy é o Docker (5.1), onde a app-alvo já vem junto.
 
 ## 6. Funcionalidades da Sprint 3
 
@@ -167,3 +214,94 @@ itens abaixo são verdadeiros:
 Esse DoD foi criado em resposta à causa-raiz identificada na
 retrospectiva da Sprint 3: "cada desenvolvedor encerrava a tarefa com
 critérios diferentes de qualidade".
+
+## 9. Funcionalidades da Sprint 5
+
+A Sprint 5 ("Operação Real: Dois Modos") transformou o S.I.M. de um
+simulador puramente didático em uma ferramenta que opera em dois
+modos distintos, selecionáveis por variável de ambiente. O mesmo
+motor de detecção serve tanto para aprender quanto para proteger.
+
+### 9.1. Modo de operação (MODE)
+
+| Modo | Comportamento |
+| :--- | :--- |
+| `lab` (padrão) | Ambiente fechado e didático. O painel dispara payloads contra rotas-isca do próprio servidor. Nada sai para fora. |
+| `proxy` | O WAF atua como **reverse proxy** na frente de uma aplicação-alvo real (`TARGET_URL`). O tráfego legítimo é encaminhado; o malicioso é bloqueado **antes** de chegar à app protegida. |
+
+Configuração via variáveis de ambiente (veja `.env.example`):
+
+| Variável | Efeito | Default |
+| :--- | :--- | :--- |
+| `MODE` | `lab` ou `proxy` | `lab` |
+| `PORT` | Porta de escuta do WAF | `3000` |
+| `TARGET_URL` | App protegida (só no modo proxy) | `http://localhost:8080` |
+
+O endpoint `GET /api/health` agora reporta o modo ativo e o alvo
+protegido. O painel exibe um *badge* com o modo corrente.
+
+### 9.2. Reverse proxy nativo
+
+No modo proxy, o encaminhamento é feito com os módulos `http`/`https`
+nativos do Node (sem dependência extra), preservando método, corpo e
+cabeçalhos, e adicionando o header `X-Forwarded-By: S.I.M-WAF`. Só
+chega à app-alvo o tráfego que passou pela inspeção do WAF. A raiz e
+todas as rotas (exceto as internas) são encaminhadas para a app-alvo;
+o painel do WAF é servido em `/_waf` e as APIs internas
+(`/api/health`, `/api/forensic/*`) permanecem isentas da inspeção.
+
+### 9.3. Ambiente "verídico" em containers
+
+O `docker-compose.yml` sobe o ambiente completo e isolado:
+
+* `waf` — o motor S.I.M. em modo proxy (única porta exposta: 3000);
+* `juiceshop` — a aplicação **OWASP Juice Shop**, deliberadamente
+  vulnerável, usada apenas como vítima de treino. **Não** expõe porta
+  ao host: só é alcançável através do WAF, pela rede interna do Docker.
+
+```bash
+docker compose up --build
+# Painel e tráfego: http://localhost:3000
+```
+
+Assim, todo o tráfego passa obrigatoriamente pela inspeção antes de
+chegar à app protegida — exatamente o posicionamento de um WAF real.
+
+### 9.4. Correção de débito técnico
+
+O identificador de incidente migrou de `Date.now()` (que colidia
+quando dois eventos caíam no mesmo milissegundo, gerando "hashes de
+evidência" duplicados sob rajada) para um esquema com contador
+monotônico (`timestamp-sequencial`), garantindo unicidade na cadeia
+de custódia.
+
+### 9.5. Calibração contra falsos positivos
+
+Ao colocar o WAF na frente de uma aplicação real (modo proxy),
+descobriu-se que uma SPA moderna gera dezenas de requisições legítimas
+por segundo (polling de WebSocket em `/socket.io/`, carga de `/assets/`,
+chamadas de API). Os limites originais (20 req/10s) estouravam o rate
+limit com tráfego legítimo e, em cascata, levavam o IP da aplicação à
+blocklist — bloqueando a própria app protegida (falso positivo grave).
+
+A calibração tem três frentes:
+
+* **Rate limit e blocklist configuráveis** por variáveis de ambiente
+  (`RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW`, `BLOCKLIST_LIMITE`,
+  `BLOCKLIST_MINUTOS`), com defaults realistas — `RATE_LIMIT_MAX` sobe
+  para 300 no modo proxy e 60 no lab.
+* **Recursos estáticos e de infraestrutura** (`/socket.io/`, `/assets/`,
+  `/favicon.ico`, arquivos `.js/.css/.png/...`) deixam de contar para o
+  rate limit.
+* **Sem cegar o motor:** esses mesmos recursos continuam passando pela
+  inspeção de assinaturas — um payload de SQLi escondido em
+  `/assets/x.png?id=' OR 1=1--` ainda é bloqueado. Poupa-se apenas a
+  contagem de volume, não a análise de conteúdo.
+
+Esse ajuste reflete uma lição real de operação de WAF: regras mal
+calibradas geram falsos positivos que minam a confiança na ferramenta,
+e a blocklist por IP exige cuidado quando há um proxy/NAT no caminho
+(todo o tráfego chega com o mesmo endereço de origem).
+
+### Pré-requisitos adicionais (modo proxy via Docker)
+* [Docker](https://www.docker.com/) e Docker Compose instalados.

@@ -1,0 +1,16 @@
+﻿# Dependências
+node_modules/
+
+# Logs forenses gerados em runtime
+# data/forensic_logs.json
+
+# Configuração local de ferramentas
+.claude/
+
+# Variáveis de ambiente (use .env.example como modelo)
+.env
+
+# Sistema
+.DS_Store
+Thumbs.db
+*.log

@@ -4,7 +4,8 @@
   "description": "S.I.M. - Sistema de Inteligencia e Monitoramento | Motor WAF/IDS com painel forense",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "docker": "docker compose up --build"
   },
   "dependencies": {
     "cors": "^2.8.6",
